@@ -1,0 +1,17 @@
+name: multi_target_reorderable_grid_view_example
+description: Example application demonstrating multi_target_reorderable_grid_view.
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  multi_target_reorderable_grid_view:
+    path: ../
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

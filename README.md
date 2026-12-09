@@ -1,39 +1,120 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# multi_target_reorderable_grid_view
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
-
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/guides/libraries/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
-
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+A Flutter package implementing a reorderable grid view built on `Draggable` and `DragTarget`, supporting smooth 2D wrap-like item animations, ghost placeholders when dragging outside a grid, and dragging items between multiple `ReorderableGridView`s.
 
 ## Features
 
-TODO: List what your package can do. Maybe include images, gifs, or videos.
-
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
+- **`ReorderableGridView`** (`ReorderableGridView`, `.count`, `.extent`):
+  - Smoothly animates a free drop slot and reflows remaining items across rows and columns like an animated wrap.
+  - Displays a ghost view in the dragged item's original slot whenever the item leaves its source `DragTarget`.
+  - Clears the ghost automatically when the item is dropped into another `ReorderableGridView` (transferring the item via `onItemAdded` / `onItemRemoved`) or when the drag is cancelled.
+  - Supports `groupId` matching, `onWillAcceptItem` filtering, empty grid drop targets (`emptyBuilder`), custom drop space placeholders (`dropPlaceholderBuilder`), `shrinkWrap` / scrollable layouts, edge auto-scrolling, and RTL layouts.
+  - Configurable drag trigger via `GridDragTrigger.immediate` (`Draggable`, default) or `GridDragTrigger.longPress` (`LongPressDraggable`).
+- **`DraggableItem`**:
+  - Exposes `child` / `childBuilder`, `feedbackBuilder`, and `ghostBuilder` with built-in defaults for both feedback and ghost states.
+  - Works inside `ReorderableGridView` (optional: plain widgets returned by `itemBuilder` are automatically wrapped with defaults) as well as standalone with `DragTarget<Object>`.
 
 ## Usage
 
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
-
 ```dart
-const like = 'sample';
+import 'package:flutter/widgets.dart';
+import 'package:multi_target_reorderable_grid_view/multi_target_reorderable_grid_view.dart';
+
+class DualGridBoard extends StatefulWidget {
+  const DualGridBoard({super.key});
+
+  @override
+  State<DualGridBoard> createState() => _DualGridBoardState();
+}
+
+class _DualGridBoardState extends State<DualGridBoard> {
+  final List<String> todo = <String>['Design', 'Build', 'Test', 'Ship'];
+  final List<String> done = <String>['Spec'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        ReorderableGridView<String>.count(
+          crossAxisCount: 3,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          shrinkWrap: true,
+          groupId: 'tasks',
+          items: todo,
+          onReorder: (int oldIndex, int newIndex) {
+            setState(() {
+              final String moved = todo.removeAt(oldIndex);
+              todo.insert(newIndex, moved);
+            });
+          },
+          onItemAdded: (String item, int index) {
+            setState(() => todo.insert(index, item));
+          },
+          onItemRemoved: (String item, int index) {
+            setState(() => todo.removeAt(index));
+          },
+          itemBuilder: (BuildContext context, String item, int index) {
+            return DraggableItem(
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E88E5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(item),
+              ),
+              feedbackBuilder: (BuildContext context, Widget child) {
+                return Transform.scale(
+                  scale: 1.06,
+                  child: Opacity(opacity: 0.9, child: child),
+                );
+              },
+              ghostBuilder: (BuildContext context, Widget child) {
+                return Opacity(opacity: 0.3, child: child);
+              },
+            );
+          },
+        ),
+        const SizedBox(height: 24),
+        ReorderableGridView<String>.count(
+          crossAxisCount: 3,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          shrinkWrap: true,
+          groupId: 'tasks',
+          items: done,
+          onReorder: (int oldIndex, int newIndex) {
+            setState(() {
+              final String moved = done.removeAt(oldIndex);
+              done.insert(newIndex, moved);
+            });
+          },
+          onItemAdded: (String item, int index) {
+            setState(() => done.insert(index, item));
+          },
+          onItemRemoved: (String item, int index) {
+            setState(() => done.removeAt(index));
+          },
+          itemBuilder: (BuildContext context, String item, int index) {
+            return DraggableItem(
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF43A047),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(item),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
 ```
 
-## Additional information
+Note that `onReorder(oldIndex, newIndex)` provides `newIndex` as the final insertion index after removing `oldIndex`, so `final item = items.removeAt(oldIndex); items.insert(newIndex, item);` works uniformly for both forward and backward moves.
 
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+See the `/example` folder for a complete interactive multi-grid demo.
