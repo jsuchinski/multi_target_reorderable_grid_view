@@ -24,5 +24,6 @@ void main() {
 
     expect(find.text('Icons'), findsOneWidget);
     expect(find.text('Grid UI'), findsOneWidget);
+    expect(find.text('LOCKED'), findsOneWidget);
   });
 }

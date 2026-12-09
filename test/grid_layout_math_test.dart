@@ -196,5 +196,144 @@ void main() {
       );
       expect(externalMap, <int?>[0, 2, 3]);
     });
+
+    test(
+      'hoverIndexForLocalOffset snaps past locked indices to nearest unlocked slot',
+      () {
+        final GridLayoutMetrics metrics = GridLayoutMetrics.compute(
+          availableWidth: 210,
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 1.0,
+          resolvedPadding: EdgeInsets.zero,
+          textDirection: TextDirection.ltr,
+        );
+
+        // Slot 0: (0, 0), Slot 1 (LOCKED): (110, 0), Slot 2: (0, 110), Slot 3: (110, 110)
+        expect(
+          metrics.hoverIndexForLocalOffset(
+            const Offset(125, 50),
+            maxIndex: 3,
+            lockedIndices: const <int>{1},
+          ),
+          0,
+        );
+        expect(
+          metrics.hoverIndexForLocalOffset(
+            const Offset(160, 95),
+            maxIndex: 3,
+            lockedIndices: const <int>{1},
+          ),
+          3,
+        );
+
+        // All items locked -> external drop snaps to append slot (maxIndex = 2)
+        expect(
+          metrics.hoverIndexForLocalOffset(
+            const Offset(50, 50),
+            maxIndex: 2,
+            lockedIndices: const <int>{0, 1},
+          ),
+          2,
+        );
+      },
+    );
+
+    test(
+      'computeVisualIndices keeps locked items pinned while unlocked flow around',
+      () {
+        // [A(0), B*(1), C(2), D(3), E*(4), F(5)], dragging F(5) to 0
+        expect(
+          GridLayoutMetrics.computeVisualIndices(
+            itemCount: 6,
+            draggingSourceIndex: 5,
+            hoverIndex: 0,
+            isHoveringSelf: true,
+            externalHoverIndex: null,
+            lockedIndices: const <int>{1, 4},
+          ),
+          <int?>[2, 1, 3, 5, 4, null],
+        );
+
+        // Same list, dragging A(0) to 5
+        expect(
+          GridLayoutMetrics.computeVisualIndices(
+            itemCount: 6,
+            draggingSourceIndex: 0,
+            hoverIndex: 5,
+            isHoveringSelf: true,
+            externalHoverIndex: null,
+            lockedIndices: const <int>{1, 4},
+          ),
+          <int?>[null, 1, 0, 2, 4, 3],
+        );
+
+        // External hover at 0 in [B0(0), B1*(1), B2(2)]
+        expect(
+          GridLayoutMetrics.computeVisualIndices(
+            itemCount: 3,
+            draggingSourceIndex: null,
+            hoverIndex: null,
+            isHoveringSelf: false,
+            externalHoverIndex: 0,
+            lockedIndices: const <int>{1},
+          ),
+          <int?>[2, 1, 3],
+        );
+      },
+    );
+
+    test('lock-preserving list helpers keep locked items pinned', () {
+      final List<String> items = <String>['A', 'B*', 'C', 'D', 'E*', 'F'];
+      expect(
+        GridLayoutMetrics.reorderPreservingLocks<String>(
+          items,
+          5,
+          0,
+          lockedIndices: const <int>{1, 4},
+        ),
+        <String>['F', 'B*', 'A', 'C', 'E*', 'D'],
+      );
+
+      expect(
+        GridLayoutMetrics.reorderPreservingLocks<String>(
+          items,
+          0,
+          5,
+          isLocked: (String item) => item.endsWith('*'),
+        ),
+        <String>['C', 'B*', 'D', 'F', 'E*', 'A'],
+      );
+
+      expect(
+        GridLayoutMetrics.insertPreservingLocks<String>(
+          <String>['A', 'B*', 'C'],
+          'X',
+          0,
+          lockedIndices: const <int>{1},
+        ),
+        <String>['X', 'B*', 'A', 'C'],
+      );
+
+      expect(
+        GridLayoutMetrics.removePreservingLocks<String>(
+          <String>['A', 'B*', 'C', 'D'],
+          0,
+          lockedIndices: const <int>{1},
+        ),
+        <String>['C', 'B*', 'D'],
+      );
+
+      // When removing shrinks list past trailing locked index, clamp gracefully
+      expect(
+        GridLayoutMetrics.removePreservingLocks<String>(
+          <String>['A', 'B*'],
+          0,
+          lockedIndices: const <int>{1},
+        ),
+        <String>['B*'],
+      );
+    });
   });
 }

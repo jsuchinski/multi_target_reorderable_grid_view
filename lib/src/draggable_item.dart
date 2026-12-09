@@ -26,6 +26,7 @@ class DraggableItem extends StatelessWidget {
     this.ghostBuilder,
     this.data,
     this.feedbackSize,
+    this.isLocked = false,
     this.dragTrigger,
     this.longPressDelay,
     this.hapticFeedbackOnStart,
@@ -73,6 +74,11 @@ class DraggableItem extends StatelessWidget {
   /// Optional fixed size applied to the feedback widget in standalone mode.
   /// Inside [ReorderableGridView], the grid cell size is used automatically.
   final Size? feedbackSize;
+
+  /// Locks this item in its current grid position so it cannot be dragged
+  /// and cannot be displaced when other items are reordered or dropped around
+  /// it.
+  final bool isLocked;
 
   /// Overrides the drag activation gesture ([GridDragTrigger.immediate] or
   /// [GridDragTrigger.longPress]).
@@ -170,9 +176,10 @@ class DraggableItem extends StatelessWidget {
     );
     final Widget mainChild = _buildChildWidget(context);
 
-    final int? effectiveMaxSimultaneousDrags = (scope != null && !scope.canDrag)
-        ? 0
-        : maxSimultaneousDrags;
+    final bool canDragItem = !isLocked && (scope == null || scope.canDrag);
+    final int? effectiveMaxSimultaneousDrags = canDragItem
+        ? maxSimultaneousDrags
+        : 0;
 
     final DraggableItemFeedbackBuilder effectiveFeedbackBuilder =
         feedbackBuilder ?? scope?.gridFeedbackBuilder ?? defaultFeedbackBuilder;

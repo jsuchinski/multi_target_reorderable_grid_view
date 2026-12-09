@@ -1,3 +1,11 @@
+## 0.0.2
+
+* Added `isLocked` (`bool`, default `false`) on `DraggableItem` to prevent dragging locked items and keep them pinned in position while unlocked items flow around them during same-grid reorders and cross-grid drops.
+* Added `onItemsUpdated` callback on `ReorderableGridView` to deliver updated item lists with locked slots preserved across reorders, external insertions, and cross-grid removals.
+* Added static lock-preserving list helpers on `ReorderableGridView`: `reorderPreservingLocks`, `insertPreservingLocks`, and `removePreservingLocks`.
+* Updated `GridLayoutMetrics` to snap hover targets past locked slots to the nearest unlocked slot.
+* Updated `README.md` and `/example` app to demonstrate locking items in position.
+
 ## 0.0.1
 
 * Initial release of `multi_target_reorderable_grid_view`.

@@ -33,6 +33,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.onReorder,
     this.onItemAdded,
     this.onItemRemoved,
+    this.onItemsUpdated,
     this.groupId,
     this.onWillAcceptItem,
     this.canDrag = true,
@@ -92,6 +93,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.onReorder,
     this.onItemAdded,
     this.onItemRemoved,
+    this.onItemsUpdated,
     this.groupId,
     this.onWillAcceptItem,
     this.canDrag = true,
@@ -141,6 +143,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.onReorder,
     this.onItemAdded,
     this.onItemRemoved,
+    this.onItemsUpdated,
     this.groupId,
     this.onWillAcceptItem,
     this.canDrag = true,
@@ -234,6 +237,67 @@ class ReorderableGridView<T> extends StatefulWidget {
   /// [ReorderableGridView], allowing the source grid to remove it from [items].
   final void Function(T item, int index)? onItemRemoved;
 
+  /// Optional callback invoked with the complete updated item list after any
+  /// reorder, external insertion, or cross-grid removal.
+  ///
+  /// When any [DraggableItem] has [DraggableItem.isLocked] set to `true`,
+  /// [onItemsUpdated] automatically preserves locked items at their positions
+  /// even when unlocked items flow around them.
+  final void Function(List<T> items)? onItemsUpdated;
+
+  /// Reorders [items] moving [oldIndex] to [newIndex] while keeping items at
+  /// [lockedIndices] (or matching [isLocked]) pinned at their indices.
+  static List<E> reorderPreservingLocks<E>(
+    List<E> items,
+    int oldIndex,
+    int newIndex, {
+    Set<int> lockedIndices = const <int>{},
+    bool Function(E item)? isLocked,
+  }) {
+    return GridLayoutMetrics.reorderPreservingLocks<E>(
+      items,
+      oldIndex,
+      newIndex,
+      lockedIndices: lockedIndices,
+      isLocked: isLocked,
+    );
+  }
+
+  /// Inserts [newItem] at [targetIndex] while keeping items at [lockedIndices]
+  /// (or matching [isLocked]) pinned at their indices.
+  static List<E> insertPreservingLocks<E>(
+    List<E> items,
+    E newItem,
+    int targetIndex, {
+    Set<int> lockedIndices = const <int>{},
+    bool Function(E item)? isLocked,
+  }) {
+    return GridLayoutMetrics.insertPreservingLocks<E>(
+      items,
+      newItem,
+      targetIndex,
+      lockedIndices: lockedIndices,
+      isLocked: isLocked,
+    );
+  }
+
+  /// Removes the item at [removeIndex] while keeping remaining items at
+  /// [lockedIndices] (or matching [isLocked]) pinned at their indices whenever
+  /// those indices remain within bounds of the shortened list.
+  static List<E> removePreservingLocks<E>(
+    List<E> items,
+    int removeIndex, {
+    Set<int> lockedIndices = const <int>{},
+    bool Function(E item)? isLocked,
+  }) {
+    return GridLayoutMetrics.removePreservingLocks<E>(
+      items,
+      removeIndex,
+      lockedIndices: lockedIndices,
+      isLocked: isLocked,
+    );
+  }
+
   /// Optional identifier used to restrict cross-grid drag-and-drop to grids
   /// sharing the same [groupId].
   final Object? groupId;
@@ -326,6 +390,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
   GridDragData? _activeExternalDragData;
 
   GridLayoutMetrics? _latestMetrics;
+  Set<int> _latestLockedIndices = const <int>{};
   Offset? _lastHoverGlobalOffset;
   GridDragData? _lastHoverDragData;
   double _autoScrollVelocity = 0.0;
@@ -525,7 +590,11 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
 
     final Offset hoverGlobal = feedbackTopLeftGlobal + data.anchorCenterOffset;
     final Offset localPoint = bodyBox.globalToLocal(hoverGlobal);
-    return metrics.hoverIndexForLocalOffset(localPoint, maxIndex: maxIndex);
+    return metrics.hoverIndexForLocalOffset(
+      localPoint,
+      maxIndex: maxIndex,
+      lockedIndices: _latestLockedIndices,
+    );
   }
 
   bool _handleWillAcceptWithDetails(DragTargetDetails<GridDragData> details) {
@@ -547,7 +616,8 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       return true;
     }
 
-    if (!widget.canAcceptExternal || widget.onItemAdded == null) {
+    if (!widget.canAcceptExternal ||
+        (widget.onItemAdded == null && widget.onItemsUpdated == null)) {
       return false;
     }
     if (data.groupId != widget.groupId) {
@@ -665,8 +735,21 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       });
       if (sourceIndex >= 0 &&
           sourceIndex < widget.items.length &&
-          targetIndex != sourceIndex) {
+          targetIndex != sourceIndex &&
+          !_latestLockedIndices.contains(sourceIndex) &&
+          !_latestLockedIndices.contains(targetIndex)) {
+        final List<T>? updatedItems = widget.onItemsUpdated != null
+            ? ReorderableGridView.reorderPreservingLocks<T>(
+                widget.items,
+                sourceIndex,
+                targetIndex,
+                lockedIndices: _latestLockedIndices,
+              )
+            : null;
         widget.onReorder?.call(sourceIndex, targetIndex);
+        if (updatedItems != null) {
+          widget.onItemsUpdated!(updatedItems);
+        }
       }
       return;
     }
@@ -685,11 +768,26 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       _activeExternalDragData = null;
     });
     if (data.item is T) {
-      widget.onItemAdded?.call(data.item as T, targetIndex);
+      final T addedItem = data.item as T;
+      final List<T>? updatedItems = widget.onItemsUpdated != null
+          ? ReorderableGridView.insertPreservingLocks<T>(
+              widget.items,
+              addedItem,
+              targetIndex,
+              lockedIndices: _latestLockedIndices,
+            )
+          : null;
+      widget.onItemAdded?.call(addedItem, targetIndex);
+      if (updatedItems != null) {
+        widget.onItemsUpdated!(updatedItems);
+      }
     }
   }
 
   void _handleSlotDragStarted(int index) {
+    if (_latestLockedIndices.contains(index)) {
+      return;
+    }
     setState(() {
       _draggingSourceIndex = index;
       _draggingSourceItem = widget.items[index];
@@ -734,7 +832,17 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     if (removedIndex != null &&
         removedIndex >= 0 &&
         removedIndex < widget.items.length) {
+      final List<T>? updatedItems = widget.onItemsUpdated != null
+          ? ReorderableGridView.removePreservingLocks<T>(
+              widget.items,
+              removedIndex,
+              lockedIndices: _latestLockedIndices,
+            )
+          : null;
       widget.onItemRemoved?.call(removedItem as T, removedIndex);
+      if (updatedItems != null) {
+        widget.onItemsUpdated!(updatedItems);
+      }
     }
   }
 
@@ -846,26 +954,43 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                     ? Offset.zero
                     : Offset(metrics.cellWidth / 2, metrics.cellHeight / 2);
 
+                final List<Widget> builtItems = List<Widget>.generate(
+                  widget.items.length,
+                  (int i) => widget.itemBuilder(context, widget.items[i], i),
+                );
+                final Set<int> lockedIndices = <int>{
+                  for (int i = 0; i < builtItems.length; i++)
+                    if (builtItems[i] case final DraggableItem draggableItem
+                        when draggableItem.isLocked)
+                      i,
+                };
+                _latestLockedIndices = lockedIndices;
+
+                final List<int?> visualIndices =
+                    GridLayoutMetrics.computeVisualIndices(
+                      itemCount: widget.items.length,
+                      draggingSourceIndex: _draggingSourceIndex,
+                      hoverIndex: _selfHoverIndex,
+                      isHoveringSelf: _isHoveringSelf,
+                      externalHoverIndex: _externalHoverIndex,
+                      lockedIndices: lockedIndices,
+                    );
+
                 for (int i = 0; i < widget.items.length; i++) {
                   final T item = widget.items[i];
+                  final bool isItemLocked = lockedIndices.contains(i);
                   final bool isThisBeingDragged = _draggingSourceIndex == i;
                   final bool showGhostForThis =
                       isThisBeingDragged && !_isHoveringSelf;
 
-                  final int? visualIndex = GridLayoutMetrics.visualIndexForItem(
-                    itemIndex: i,
-                    draggingSourceIndex: _draggingSourceIndex,
-                    hoverIndex: _selfHoverIndex,
-                    isHoveringSelf: _isHoveringSelf,
-                    externalHoverIndex: _externalHoverIndex,
-                  );
+                  final int? visualIndex = visualIndices[i];
 
                   // Keep the dragged item positioned at its source rect (so its
                   // Draggable stays mounted and its ghost appears right in place
                   // when dragged outside).
                   final Rect slotRect = metrics.slotRect(visualIndex ?? i);
 
-                  final Widget builtItem = widget.itemBuilder(context, item, i);
+                  final Widget builtItem = builtItems[i];
                   final Widget itemWidget = builtItem is DraggableItem
                       ? builtItem
                       : DraggableItem(
@@ -895,7 +1020,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                       child: DraggableGridSlotScope(
                         dragData: dragData,
                         itemSize: metrics.cellSize,
-                        canDrag: widget.canDrag,
+                        canDrag: widget.canDrag && !isItemLocked,
                         isBeingDragged: isThisBeingDragged,
                         showGhost: showGhostForThis,
                         dragTrigger: widget.dragTrigger,

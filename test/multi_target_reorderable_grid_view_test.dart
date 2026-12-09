@@ -1113,5 +1113,297 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
     });
+
+    testWidgets(
+      'isLocked prevents dragging DraggableItem and pins it when other items reorder around it',
+      (WidgetTester tester) async {
+        List<String> items = <String>['A', 'B_LOCKED', 'C', 'D'];
+        bool lockedDragStarted = false;
+
+        await tester.pumpWidget(
+          _wrapApp(
+            StatefulBuilder(
+              builder: (BuildContext context, StateSetter setState) {
+                return SizedBox(
+                  width: 210,
+                  child: ReorderableGridView<String>.count(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    shrinkWrap: true,
+                    items: items,
+                    onItemsUpdated: (List<String> updated) {
+                      setState(() => items = updated);
+                    },
+                    itemBuilder: (_, String item, int index) {
+                      final bool locked = item == 'B_LOCKED';
+                      return DraggableItem(
+                        isLocked: locked,
+                        onDragStarted: locked
+                            ? () => lockedDragStarted = true
+                            : null,
+                        ghostBuilder: (_, Widget child) => Container(
+                          key: ValueKey<String>('ghost_$item'),
+                          child: child,
+                        ),
+                        child: _tileBox(
+                          item,
+                          key: ValueKey<String>('tile_$item'),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        // Attempt to drag B_LOCKED from (160, 50) -> does not move or start drag
+        final TestGesture lockedGesture = await tester.startGesture(
+          const Offset(160, 50),
+        );
+        await tester.pump();
+        await lockedGesture.moveTo(const Offset(50, 50));
+        await tester.pumpAndSettle();
+        await lockedGesture.up();
+        await tester.pumpAndSettle();
+
+        expect(lockedDragStarted, isFalse);
+        expect(items, <String>['A', 'B_LOCKED', 'C', 'D']);
+
+        // Drag D (slot 3 at (160, 160)) onto slot 0 ((50, 50))
+        final TestGesture dragD = await tester.startGesture(
+          const Offset(160, 160),
+        );
+        await tester.pump();
+        await dragD.moveTo(const Offset(50, 50));
+        await tester.pumpAndSettle();
+
+        // While hovering at 0: B_LOCKED remains pinned at (110, 0)!
+        // A flowed over B_LOCKED into slot 2 (0, 110)!
+        expect(
+          tester.getTopLeft(
+            find.byKey(const ValueKey<String>('tile_B_LOCKED')),
+          ),
+          const Offset(110, 0),
+        );
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey<String>('tile_A'))),
+          const Offset(0, 110),
+        );
+
+        // Hovering directly over B_LOCKED's left side ((125, 50)) snaps to slot 0, keeping B_LOCKED pinned
+        await dragD.moveTo(const Offset(125, 50));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(
+            find.byKey(const ValueKey<String>('tile_B_LOCKED')),
+          ),
+          const Offset(110, 0),
+        );
+
+        await dragD.up();
+        await tester.pumpAndSettle();
+
+        // Final list kept B_LOCKED pinned at index 1!
+        expect(items, <String>['D', 'B_LOCKED', 'A', 'C']);
+        expect(
+          tester.getTopLeft(
+            find.byKey(const ValueKey<String>('tile_B_LOCKED')),
+          ),
+          const Offset(110, 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'isLocked keeps item pinned during cross-grid drops using onItemsUpdated and works standalone',
+      (WidgetTester tester) async {
+        List<String> itemsA = <String>['A0', 'A1'];
+        List<String> itemsB = <String>['B0', 'B1_LOCKED', 'B2'];
+        Object? standaloneDropped;
+
+        await tester.pumpWidget(
+          _wrapApp(
+            StatefulBuilder(
+              builder: (BuildContext context, StateSetter setState) {
+                return SizedBox(
+                  width: 320,
+                  child: Column(
+                    children: <Widget>[
+                      ReorderableGridView<String>.count(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        shrinkWrap: true,
+                        items: itemsA,
+                        onItemsUpdated: (List<String> updated) {
+                          setState(() => itemsA = updated);
+                        },
+                        itemBuilder: (_, String item, _) => DraggableItem(
+                          child: _tileBox(
+                            item,
+                            key: ValueKey<String>('tile_$item'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 30),
+                      ReorderableGridView<String>.count(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        shrinkWrap: true,
+                        items: itemsB,
+                        onItemsUpdated: (List<String> updated) {
+                          setState(() => itemsB = updated);
+                        },
+                        itemBuilder: (_, String item, _) => DraggableItem(
+                          isLocked: item == 'B1_LOCKED',
+                          child: _tileBox(
+                            item,
+                            key: ValueKey<String>('tile_$item'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: <Widget>[
+                          SizedBox(
+                            width: 80,
+                            height: 60,
+                            child: DraggableItem(
+                              isLocked: true,
+                              data: 'locked_payload',
+                              child: _tileBox('LockedStandalone'),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 80,
+                            height: 60,
+                            child: DragTarget<Object>(
+                              onAcceptWithDetails:
+                                  (DragTargetDetails<Object> d) =>
+                                      standaloneDropped = d.data,
+                              builder: (_, _, _) => _tileBox('Target'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        // Standalone locked DraggableItem cannot be dragged to Target
+        final TestGesture standaloneGesture = await tester.startGesture(
+          const Offset(40, 280),
+        );
+        await tester.pump();
+        await standaloneGesture.moveTo(const Offset(120, 280));
+        await standaloneGesture.up();
+        await tester.pumpAndSettle();
+        expect(standaloneDropped, isNull);
+
+        // Drag A0 from Grid A (50, 50) into Grid B slot 0 (50, 180)
+        final TestGesture crossDrag = await tester.startGesture(
+          const Offset(50, 50),
+        );
+        await tester.pump();
+        await crossDrag.moveTo(const Offset(50, 180));
+        await tester.pumpAndSettle();
+
+        // B1_LOCKED stays pinned at (110, 130) while B0 jumps over it to (220, 130)
+        expect(
+          tester.getTopLeft(
+            find.byKey(const ValueKey<String>('tile_B1_LOCKED')),
+          ),
+          const Offset(110, 130),
+        );
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey<String>('tile_B0'))),
+          const Offset(220, 130),
+        );
+
+        await crossDrag.up();
+        await tester.pumpAndSettle();
+
+        expect(itemsA, <String>['A1']);
+        expect(itemsB, <String>['A0', 'B1_LOCKED', 'B0', 'B2']);
+      },
+    );
+
+    testWidgets('allows toggling DraggableItem.isLocked dynamically', (
+      WidgetTester tester,
+    ) async {
+      List<String> items = <String>['A', 'B'];
+      bool lockA = true;
+
+      await tester.pumpWidget(
+        _wrapApp(
+          StatefulBuilder(
+            builder: (BuildContext context, StateSetter setState) {
+              return SizedBox(
+                width: 210,
+                child: Column(
+                  children: <Widget>[
+                    ReorderableGridView<String>.count(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      shrinkWrap: true,
+                      items: items,
+                      onItemsUpdated: (List<String> updated) {
+                        setState(() => items = updated);
+                      },
+                      itemBuilder: (_, String item, _) => DraggableItem(
+                        isLocked: item == 'A' && lockA,
+                        child: _tileBox(
+                          item,
+                          key: ValueKey<String>('tile_$item'),
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      key: const ValueKey<String>('toggle_lock'),
+                      onTap: () => setState(() => lockA = !lockA),
+                      child: const SizedBox(
+                        width: 100,
+                        height: 40,
+                        child: Text('Toggle'),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      // Initially locked -> A cannot move to B's slot
+      final TestGesture g1 = await tester.startGesture(const Offset(50, 50));
+      await tester.pump();
+      await g1.moveTo(const Offset(160, 50));
+      await g1.up();
+      await tester.pumpAndSettle();
+      expect(items, <String>['A', 'B']);
+
+      // Unlock A
+      await tester.tap(find.byKey(const ValueKey<String>('toggle_lock')));
+      await tester.pumpAndSettle();
+
+      // Now A drags cleanly to slot 1
+      final TestGesture g2 = await tester.startGesture(const Offset(50, 50));
+      await tester.pump();
+      await g2.moveTo(const Offset(160, 50));
+      await tester.pumpAndSettle();
+      await g2.up();
+      await tester.pumpAndSettle();
+      expect(items, <String>['B', 'A']);
+    });
   });
 }

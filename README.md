@@ -12,6 +12,7 @@ A Flutter package implementing a reorderable grid view built on `Draggable` and 
   - Configurable drag trigger via `GridDragTrigger.immediate` (`Draggable`, default) or `GridDragTrigger.longPress` (`LongPressDraggable`).
 - **`DraggableItem`**:
   - Exposes `child` / `childBuilder`, `feedbackBuilder`, and `ghostBuilder` with built-in defaults for both feedback and ghost states.
+  - Supports `isLocked` (`bool`) to pin an item in place so it cannot be dragged and unlocked items flow around it without displacing it.
   - Works inside `ReorderableGridView` (optional: plain widgets returned by `itemBuilder` are automatically wrapped with defaults) as well as standalone with `DragTarget<Object>`.
 
 ## Usage
@@ -116,5 +117,25 @@ class _DualGridBoardState extends State<DualGridBoard> {
 ```
 
 Note that `onReorder(oldIndex, newIndex)` provides `newIndex` as the final insertion index after removing `oldIndex`, so `final item = items.removeAt(oldIndex); items.insert(newIndex, item);` works uniformly for both forward and backward moves.
+
+### Locking Items in Position
+
+Set `isLocked: true` on any `DraggableItem` to pin it in its slot. A locked item cannot be dragged, and other items dragged within or into the grid automatically flow around it without changing its index.
+
+When locking items in the middle of a grid, prefer `onItemsUpdated` (which receives the updated list with all locked slots preserved) or use the static helpers `ReorderableGridView.reorderPreservingLocks`, `ReorderableGridView.insertPreservingLocks`, and `ReorderableGridView.removePreservingLocks`:
+
+```dart
+ReorderableGridView<Task>.count(
+  crossAxisCount: 3,
+  items: tasks,
+  onItemsUpdated: (List<Task> updated) => setState(() => tasks = updated),
+  itemBuilder: (BuildContext context, Task task, int index) {
+    return DraggableItem(
+      isLocked: task.isPinned,
+      child: TaskCard(task),
+    );
+  },
+)
+```
 
 See the `/example` folder for a complete interactive multi-grid demo.

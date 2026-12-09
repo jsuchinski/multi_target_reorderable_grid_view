@@ -10,11 +10,22 @@ class _BoardItem {
     required this.id,
     required this.label,
     required this.color,
+    this.isLocked = false,
   });
 
   final String id;
   final String label;
   final Color color;
+  final bool isLocked;
+
+  _BoardItem copyWith({bool? isLocked}) {
+    return _BoardItem(
+      id: id,
+      label: label,
+      color: color,
+      isLocked: isLocked ?? this.isLocked,
+    );
+  }
 }
 
 class ExampleApp extends StatefulWidget {
@@ -25,20 +36,43 @@ class ExampleApp extends StatefulWidget {
 }
 
 class _ExampleAppState extends State<ExampleApp> {
-  final List<_BoardItem> _backlog = <_BoardItem>[
+  List<_BoardItem> _backlog = <_BoardItem>[
     const _BoardItem(id: '1', label: 'Icons', color: Color(0xFF1E88E5)),
     const _BoardItem(id: '2', label: 'Charts', color: Color(0xFF3949AB)),
-    const _BoardItem(id: '3', label: 'Auth', color: Color(0xFF00897B)),
+    const _BoardItem(
+      id: '3',
+      label: 'Auth',
+      color: Color(0xFF00897B),
+      isLocked: true,
+    ),
     const _BoardItem(id: '4', label: 'Theme', color: Color(0xFF8E24AA)),
     const _BoardItem(id: '5', label: 'Tests', color: Color(0xFFF4511E)),
   ];
 
-  final List<_BoardItem> _active = <_BoardItem>[
+  List<_BoardItem> _active = <_BoardItem>[
     const _BoardItem(id: '6', label: 'Grid UI', color: Color(0xFF43A047)),
     const _BoardItem(id: '7', label: 'Drag', color: Color(0xFF039BE5)),
   ];
 
   GridDragTrigger _trigger = GridDragTrigger.immediate;
+
+  void _toggleLock(_BoardItem item, bool isBacklog) {
+    setState(() {
+      final List<_BoardItem> source = isBacklog ? _backlog : _active;
+      final List<_BoardItem> updated = source
+          .map(
+            (_BoardItem entry) => entry.id == item.id
+                ? entry.copyWith(isLocked: !entry.isLocked)
+                : entry,
+          )
+          .toList();
+      if (isBacklog) {
+        _backlog = updated;
+      } else {
+        _active = updated;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +145,11 @@ class _ExampleAppState extends State<ExampleApp> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Tap any tile to toggle its lock state.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                ),
                 const SizedBox(height: 16),
                 const Text(
                   'Backlog',
@@ -121,7 +160,13 @@ class _ExampleAppState extends State<ExampleApp> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                _buildGrid(_backlog),
+                _buildGrid(
+                  items: _backlog,
+                  isBacklog: true,
+                  onItemsUpdated: (List<_BoardItem> updated) {
+                    setState(() => _backlog = updated);
+                  },
+                ),
                 const SizedBox(height: 24),
                 const Text(
                   'In Progress',
@@ -132,7 +177,13 @@ class _ExampleAppState extends State<ExampleApp> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                _buildGrid(_active),
+                _buildGrid(
+                  items: _active,
+                  isBacklog: false,
+                  onItemsUpdated: (List<_BoardItem> updated) {
+                    setState(() => _active = updated);
+                  },
+                ),
               ],
             ),
           ),
@@ -141,7 +192,11 @@ class _ExampleAppState extends State<ExampleApp> {
     );
   }
 
-  Widget _buildGrid(List<_BoardItem> targetList) {
+  Widget _buildGrid({
+    required List<_BoardItem> items,
+    required bool isBacklog,
+    required ValueChanged<List<_BoardItem>> onItemsUpdated,
+  }) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -156,20 +211,9 @@ class _ExampleAppState extends State<ExampleApp> {
         shrinkWrap: true,
         groupId: 'board',
         dragTrigger: _trigger,
-        items: targetList,
+        items: items,
         itemKeyBuilder: (_BoardItem item) => ValueKey<String>(item.id),
-        onReorder: (int oldIndex, int newIndex) {
-          setState(() {
-            final _BoardItem moved = targetList.removeAt(oldIndex);
-            targetList.insert(newIndex, moved);
-          });
-        },
-        onItemAdded: (_BoardItem item, int index) {
-          setState(() => targetList.insert(index, item));
-        },
-        onItemRemoved: (_BoardItem item, int index) {
-          setState(() => targetList.removeAt(index));
-        },
+        onItemsUpdated: onItemsUpdated,
         emptyBuilder: (BuildContext context) {
           return const Center(
             child: Text(
@@ -189,17 +233,41 @@ class _ExampleAppState extends State<ExampleApp> {
         },
         itemBuilder: (BuildContext context, _BoardItem item, int index) {
           return DraggableItem(
-            child: Container(
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: item.color,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                item.label,
-                style: const TextStyle(
-                  color: Color(0xFFFFFFFF),
-                  fontWeight: FontWeight.w600,
+            isLocked: item.isLocked,
+            child: GestureDetector(
+              onTap: () => _toggleLock(item, isBacklog),
+              child: Container(
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: item.color,
+                  borderRadius: BorderRadius.circular(10),
+                  border: item.isLocked
+                      ? Border.all(color: const Color(0xFFFBBF24), width: 2.5)
+                      : null,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      item.label,
+                      style: const TextStyle(
+                        color: Color(0xFFFFFFFF),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (item.isLocked) ...<Widget>[
+                      const SizedBox(height: 4),
+                      const Text(
+                        'LOCKED',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFFEF3C7),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
