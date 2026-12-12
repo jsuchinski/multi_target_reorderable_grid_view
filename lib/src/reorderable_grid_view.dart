@@ -36,6 +36,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.onItemsUpdated,
     this.groupId,
     this.onWillAcceptItem,
+    this.canPlace,
     this.canDrag = true,
     this.canAcceptExternal = true,
     this.shrinkWrap = false,
@@ -96,6 +97,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.onItemsUpdated,
     this.groupId,
     this.onWillAcceptItem,
+    this.canPlace,
     this.canDrag = true,
     this.canAcceptExternal = true,
     this.shrinkWrap = false,
@@ -146,6 +148,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.onItemsUpdated,
     this.groupId,
     this.onWillAcceptItem,
+    this.canPlace,
     this.canDrag = true,
     this.canAcceptExternal = true,
     this.shrinkWrap = false,
@@ -306,6 +309,17 @@ class ReorderableGridView<T> extends StatefulWidget {
   /// [targetIndex].
   final ReorderableGridWillAccept<T>? onWillAcceptItem;
 
+  /// Optional map from item [Key] (as returned by [itemKeyBuilder]) to a
+  /// predicate controlling whether that item may be placed at a target index.
+  ///
+  /// When a dragged item hovers over an index where its predicate returns
+  /// `false`, no drop slot opens and dropping at that index is blocked.
+  ///
+  /// [DraggableItem.isLocked] always takes precedence over [canPlace]: locked
+  /// items cannot be dragged or displaced, and no item can be placed onto a
+  /// locked slot even if [canPlace] returns `true` for that index.
+  final Map<Key, ReorderableGridCanPlace>? canPlace;
+
   /// Whether items in this grid can be dragged.
   final bool canDrag;
 
@@ -382,6 +396,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
 
   int? _draggingSourceIndex;
   T? _draggingSourceItem;
+  GridDragData? _draggingSourceData;
   bool _isHoveringSelf = false;
   int? _selfHoverIndex;
   bool _acceptedBySelf = false;
@@ -426,6 +441,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
         if (foundIndex == -1) {
           _draggingSourceIndex = null;
           _draggingSourceItem = null;
+          _draggingSourceData = null;
           _isHoveringSelf = false;
           _selfHoverIndex = null;
         } else {
@@ -558,16 +574,53 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
         lastData,
         isSameGrid: isSameGrid,
       );
-      if (isSameGrid && _selfHoverIndex != updatedIndex) {
+      final int? resolvedIndex = _isCanPlaceAllowed(lastData, updatedIndex)
+          ? updatedIndex
+          : null;
+      if (isSameGrid && _selfHoverIndex != resolvedIndex) {
         setState(() {
-          _selfHoverIndex = updatedIndex;
+          _selfHoverIndex = resolvedIndex;
         });
-      } else if (!isSameGrid && _externalHoverIndex != updatedIndex) {
+      } else if (!isSameGrid && _externalHoverIndex != resolvedIndex) {
         setState(() {
-          _externalHoverIndex = updatedIndex;
+          _externalHoverIndex = resolvedIndex;
         });
       }
     }
+  }
+
+  ReorderableGridCanPlace? _canPlacePredicateForData(GridDragData data) {
+    final Map<Key, ReorderableGridCanPlace>? canPlaceMap = widget.canPlace;
+    final ReorderableGridItemKeyBuilder<T>? keyBuilder = widget.itemKeyBuilder;
+    if (canPlaceMap == null || keyBuilder == null || data.item is! T) {
+      return null;
+    }
+    return canPlaceMap[keyBuilder(data.item as T)];
+  }
+
+  bool _isCanPlaceAllowed(GridDragData data, int targetIndex) {
+    if (_latestLockedIndices.contains(targetIndex)) {
+      return false;
+    }
+    final ReorderableGridCanPlace? predicate = _canPlacePredicateForData(data);
+    if (predicate == null) {
+      return true;
+    }
+    return predicate(targetIndex);
+  }
+
+  int? _firstAllowedExternalIndex(GridDragData data) {
+    final int maxIndex = widget.items.length;
+    final ReorderableGridCanPlace? predicate = _canPlacePredicateForData(data);
+    for (int i = 0; i <= maxIndex; i++) {
+      if (_latestLockedIndices.contains(i)) {
+        continue;
+      }
+      if (predicate == null || predicate(i)) {
+        return i;
+      }
+    }
+    return null;
   }
 
   int _computeTargetIndex(
@@ -607,10 +660,13 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
         data,
         isSameGrid: true,
       );
-      if (!_isHoveringSelf || _selfHoverIndex != targetIndex) {
+      final int? resolvedIndex = _isCanPlaceAllowed(data, targetIndex)
+          ? targetIndex
+          : null;
+      if (!_isHoveringSelf || _selfHoverIndex != resolvedIndex) {
         setState(() {
           _isHoveringSelf = true;
-          _selfHoverIndex = targetIndex;
+          _selfHoverIndex = resolvedIndex;
         });
       }
       return true;
@@ -627,18 +683,26 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       return false;
     }
 
+    final int? firstAllowed = _firstAllowedExternalIndex(data);
+    if (firstAllowed == null) {
+      return false;
+    }
+
     final int targetIndex = _computeTargetIndex(
       details.offset,
       data,
       isSameGrid: false,
     );
-    if (widget.onWillAcceptItem != null &&
-        !widget.onWillAcceptItem!(data.item as T, targetIndex)) {
-      return false;
+    final bool canPlaceAtTarget = _isCanPlaceAllowed(data, targetIndex);
+    if (widget.onWillAcceptItem != null) {
+      final int checkIndex = canPlaceAtTarget ? targetIndex : firstAllowed;
+      if (!widget.onWillAcceptItem!(data.item as T, checkIndex)) {
+        return false;
+      }
     }
 
     setState(() {
-      _externalHoverIndex = targetIndex;
+      _externalHoverIndex = canPlaceAtTarget ? targetIndex : null;
       _activeExternalDragData = data;
     });
     return true;
@@ -658,10 +722,13 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
         data,
         isSameGrid: true,
       );
-      if (!_isHoveringSelf || _selfHoverIndex != targetIndex) {
+      final int? resolvedIndex = _isCanPlaceAllowed(data, targetIndex)
+          ? targetIndex
+          : null;
+      if (!_isHoveringSelf || _selfHoverIndex != resolvedIndex) {
         setState(() {
           _isHoveringSelf = true;
-          _selfHoverIndex = targetIndex;
+          _selfHoverIndex = resolvedIndex;
         });
       }
       return;
@@ -676,13 +743,19 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       data,
       isSameGrid: false,
     );
-    if (widget.onWillAcceptItem != null &&
+    final bool canPlaceAtTarget = _isCanPlaceAllowed(data, targetIndex);
+    final int? resolvedIndex;
+    if (!canPlaceAtTarget) {
+      resolvedIndex = null;
+    } else if (widget.onWillAcceptItem != null &&
         !widget.onWillAcceptItem!(data.item as T, targetIndex)) {
       return;
+    } else {
+      resolvedIndex = targetIndex;
     }
-    if (_externalHoverIndex != targetIndex) {
+    if (_externalHoverIndex != resolvedIndex) {
       setState(() {
-        _externalHoverIndex = targetIndex;
+        _externalHoverIndex = resolvedIndex;
       });
     }
   }
@@ -726,14 +799,17 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
         data,
         isSameGrid: true,
       );
+      final bool canPlaceAtTarget = _isCanPlaceAllowed(data, targetIndex);
       setState(() {
         _acceptedBySelf = true;
         _draggingSourceIndex = null;
         _draggingSourceItem = null;
+        _draggingSourceData = null;
         _isHoveringSelf = false;
         _selfHoverIndex = null;
       });
-      if (sourceIndex >= 0 &&
+      if (canPlaceAtTarget &&
+          sourceIndex >= 0 &&
           sourceIndex < widget.items.length &&
           targetIndex != sourceIndex &&
           !_latestLockedIndices.contains(sourceIndex) &&
@@ -759,9 +835,26 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       data,
       isSameGrid: false,
     );
+    final bool canPlaceAtTarget = _isCanPlaceAllowed(data, targetIndex);
+    if (!canPlaceAtTarget) {
+      setState(() {
+        _externalHoverIndex = null;
+        _activeExternalDragData = null;
+      });
+      data.wasRejectedOnDrop = true;
+      return;
+    }
     if (widget.onWillAcceptItem != null &&
         !widget.onWillAcceptItem!(data.item as T, targetIndex)) {
-      targetIndex = _externalHoverIndex ?? targetIndex;
+      if (_externalHoverIndex == null) {
+        setState(() {
+          _externalHoverIndex = null;
+          _activeExternalDragData = null;
+        });
+        data.wasRejectedOnDrop = true;
+        return;
+      }
+      targetIndex = _externalHoverIndex!;
     }
     setState(() {
       _externalHoverIndex = null;
@@ -784,15 +877,17 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     }
   }
 
-  void _handleSlotDragStarted(int index) {
+  void _handleSlotDragStarted(int index, GridDragData dragData) {
     if (_latestLockedIndices.contains(index)) {
       return;
     }
+    dragData.wasRejectedOnDrop = false;
     setState(() {
       _draggingSourceIndex = index;
       _draggingSourceItem = widget.items[index];
+      _draggingSourceData = dragData;
       _isHoveringSelf = true;
-      _selfHoverIndex = index;
+      _selfHoverIndex = _isCanPlaceAllowed(dragData, index) ? index : null;
       _acceptedBySelf = false;
     });
   }
@@ -808,6 +903,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       _acceptedBySelf = false;
       _draggingSourceIndex = null;
       _draggingSourceItem = null;
+      _draggingSourceData = null;
       _isHoveringSelf = false;
       _selfHoverIndex = null;
     });
@@ -817,17 +913,24 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     _stopAutoScroll();
     if (_acceptedBySelf) {
       _acceptedBySelf = false;
+      _draggingSourceData = null;
       return;
     }
 
+    final bool wasRejected = _draggingSourceData?.wasRejectedOnDrop ?? false;
     final int? removedIndex = _draggingSourceIndex;
     final T? removedItem = _draggingSourceItem;
     setState(() {
       _draggingSourceIndex = null;
       _draggingSourceItem = null;
+      _draggingSourceData = null;
       _isHoveringSelf = false;
       _selfHoverIndex = null;
     });
+
+    if (wasRejected) {
+      return;
+    }
 
     if (removedIndex != null &&
         removedIndex >= 0 &&
@@ -1027,7 +1130,8 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                         longPressDelay: widget.longPressDelay,
                         hapticFeedbackOnStart: widget.hapticFeedbackOnStart,
                         dragAnchorStrategy: widget.dragAnchorStrategy,
-                        onSlotDragStarted: () => _handleSlotDragStarted(i),
+                        onSlotDragStarted: () =>
+                            _handleSlotDragStarted(i, dragData),
                         onSlotDragUpdate: _handleSlotDragUpdate,
                         onSlotDraggableCanceled: _handleSlotDraggableCanceled,
                         onSlotDragEnd: _handleSlotDragEnd,

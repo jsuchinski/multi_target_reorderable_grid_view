@@ -41,3 +41,6 @@ typedef ReorderableGridPlaceholderBuilder =
 
 /// Predicate called before a grid accepts an external [item] at [targetIndex].
 typedef ReorderableGridWillAccept<T> = bool Function(T item, int targetIndex);
+
+/// Predicate determining whether a dragged item can be placed at [index].
+typedef ReorderableGridCanPlace = bool Function(int index);

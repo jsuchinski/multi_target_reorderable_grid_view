@@ -5,7 +5,7 @@ import 'typedefs.dart';
 /// Internal drag payload passed between [DraggableItem] and
 /// [ReorderableGridView]'s [DragTarget].
 class GridDragData {
-  const GridDragData({
+  GridDragData({
     required this.sourceGridId,
     required this.groupId,
     required this.item,
@@ -32,6 +32,11 @@ class GridDragData {
   /// Offset from the feedback widget's top-left corner to its logical center,
   /// used to map [DragTargetDetails.offset] to a grid slot.
   final Offset anchorCenterOffset;
+
+  /// Set by a target [ReorderableGridView] when an accepted [DragTarget]
+  /// blocks the drop at the final pointer slot (for example via `canPlace`),
+  /// signaling the source grid not to remove the item.
+  bool wasRejectedOnDrop = false;
 }
 
 /// Inherited slot context provided by [ReorderableGridView] to each

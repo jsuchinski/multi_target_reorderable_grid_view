@@ -9,12 +9,14 @@ class _BoardItem {
   const _BoardItem({
     required this.id,
     required this.label,
+    this.subtext,
     required this.color,
     this.isLocked = false,
   });
 
   final String id;
   final String label;
+  final String? subtext;
   final Color color;
   final bool isLocked;
 
@@ -22,6 +24,7 @@ class _BoardItem {
     return _BoardItem(
       id: id,
       label: label,
+      subtext: subtext,
       color: color,
       isLocked: isLocked ?? this.isLocked,
     );
@@ -50,7 +53,12 @@ class _ExampleAppState extends State<ExampleApp> {
   ];
 
   List<_BoardItem> _active = <_BoardItem>[
-    const _BoardItem(id: '6', label: 'Grid UI', color: Color(0xFF43A047)),
+    const _BoardItem(
+      id: '6',
+      label: 'Grid UI',
+      subtext: "disallowed backlog indices: 0,1,5,7",
+      color: Color(0xFF43A047),
+    ),
     const _BoardItem(id: '7', label: 'Drag', color: Color(0xFF039BE5)),
   ];
 
@@ -214,6 +222,17 @@ class _ExampleAppState extends State<ExampleApp> {
         items: items,
         itemKeyBuilder: (_BoardItem item) => ValueKey<String>(item.id),
         onItemsUpdated: onItemsUpdated,
+        canPlace: isBacklog
+            ? {
+                ValueKey<String>('6'): (index) {
+                  bool canPlace = true;
+                  if (index < 2 || [5, 7].contains(index)) {
+                    canPlace = false;
+                  }
+                  return canPlace;
+                },
+              }
+            : null,
         emptyBuilder: (BuildContext context) {
           return const Center(
             child: Text(
@@ -251,11 +270,21 @@ class _ExampleAppState extends State<ExampleApp> {
                   children: <Widget>[
                     Text(
                       item.label,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
-                        color: Color(0xFFFFFFFF),
+                        color: Color(0xFFFCFCFC),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (item.subtext != null)
+                      Text(
+                        item.subtext!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFFEAEAEA),
+                          fontWeight: FontWeight.w100,
+                        ),
+                      ),
                     if (item.isLocked) ...<Widget>[
                       const SizedBox(height: 4),
                       const Text(

@@ -8,7 +8,7 @@ A Flutter package implementing a reorderable grid view built on `Draggable` and 
   - Smoothly animates a free drop slot and reflows remaining items across rows and columns like an animated wrap.
   - Displays a ghost view in the dragged item's original slot whenever the item leaves its source `DragTarget`.
   - Clears the ghost automatically when the item is dropped into another `ReorderableGridView` (transferring the item via `onItemAdded` / `onItemRemoved`) or when the drag is cancelled.
-  - Supports `groupId` matching, `onWillAcceptItem` filtering, empty grid drop targets (`emptyBuilder`), custom drop space placeholders (`dropPlaceholderBuilder`), `shrinkWrap` / scrollable layouts, edge auto-scrolling, and RTL layouts.
+  - Supports `groupId` matching, `onWillAcceptItem` filtering, per-item index placement rules (`canPlace`), empty grid drop targets (`emptyBuilder`), custom drop space placeholders (`dropPlaceholderBuilder`), `shrinkWrap` / scrollable layouts, edge auto-scrolling, and RTL layouts.
   - Configurable drag trigger via `GridDragTrigger.immediate` (`Draggable`, default) or `GridDragTrigger.longPress` (`LongPressDraggable`).
 - **`DraggableItem`**:
   - Exposes `child` / `childBuilder`, `feedbackBuilder`, and `ghostBuilder` with built-in defaults for both feedback and ghost states.
@@ -137,5 +137,31 @@ ReorderableGridView<Task>.count(
   },
 )
 ```
+
+### Controlling Allowed Target Indices with `canPlace`
+
+Pass `canPlace` (`Map<Key, bool Function(int index)>`) together with `itemKeyBuilder` to control which target list indices each dragged item may be dropped at:
+
+```dart
+ReorderableGridView<Task>.count(
+  crossAxisCount: 3,
+  items: tasks,
+  itemKeyBuilder: (Task task) => ValueKey<String>(task.id),
+  canPlace: <Key, ReorderableGridCanPlace>{
+    const ValueKey<String>('urgent'): (int index) => index < 3,
+  },
+  onItemsUpdated: (List<Task> updated) => setState(() => tasks = updated),
+  itemBuilder: (BuildContext context, Task task, int index) {
+    return DraggableItem(
+      isLocked: task.isPinned,
+      child: TaskCard(task),
+    );
+  },
+)
+```
+
+- When hovering over an index where `canPlace` returns `false`, no drop slot opens and dropping at that index is blocked (without removing the item from a source grid).
+- If `canPlace` returns `false` for all valid indices in a target grid, the grid rejects external drops upfront.
+- `DraggableItem.isLocked` always takes precedence over `canPlace`: locked items cannot be dragged or displaced, and no item can be placed onto a locked slot even if `canPlace` returns `true` for that index.
 
 See the `/example` folder for a complete interactive multi-grid demo.

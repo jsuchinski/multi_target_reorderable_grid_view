@@ -1405,5 +1405,345 @@ void main() {
       await tester.pumpAndSettle();
       expect(items, <String>['B', 'A']);
     });
+
+    testWidgets(
+      'canPlace prevents opening slot and dropping on forbidden indices in same grid',
+      (WidgetTester tester) async {
+        List<String> items = <String>['A', 'B', 'C', 'D'];
+
+        await tester.pumpWidget(
+          _wrapApp(
+            StatefulBuilder(
+              builder: (BuildContext context, StateSetter setState) {
+                return SizedBox(
+                  width: 210,
+                  child: ReorderableGridView<String>.count(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    shrinkWrap: true,
+                    items: items,
+                    itemKeyBuilder: (String item) => ValueKey<String>(item),
+                    canPlace: <Key, ReorderableGridCanPlace>{
+                      const ValueKey<String>('D'): (int index) => index != 0,
+                    },
+                    dropPlaceholderBuilder: (_, _) => Container(
+                      key: const ValueKey<String>('can_place_placeholder'),
+                    ),
+                    onItemsUpdated: (List<String> updated) {
+                      setState(() => items = updated);
+                    },
+                    itemBuilder: (_, String item, _) => DraggableItem(
+                      child: _tileBox(
+                        item,
+                        key: ValueKey<String>('tile_$item'),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        // Drag D (160, 160) to forbidden slot 0 (50, 50)
+        final TestGesture forbiddenDrag = await tester.startGesture(
+          const Offset(160, 160),
+        );
+        await tester.pump();
+        await forbiddenDrag.moveTo(const Offset(50, 50));
+        await tester.pumpAndSettle();
+
+        // Slot 0 must NOT open and A must stay at (0, 0)
+        expect(
+          find.byKey(const ValueKey<String>('can_place_placeholder')),
+          findsNothing,
+        );
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey<String>('tile_A'))),
+          const Offset(0, 0),
+        );
+
+        // Dropping at forbidden slot 0 keeps list unchanged
+        await forbiddenDrag.up();
+        await tester.pumpAndSettle();
+        expect(items, <String>['A', 'B', 'C', 'D']);
+
+        // Drag D (160, 160) to allowed slot 1 (160, 50)
+        final TestGesture allowedDrag = await tester.startGesture(
+          const Offset(160, 160),
+        );
+        await tester.pump();
+        await allowedDrag.moveTo(const Offset(160, 50));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('can_place_placeholder')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(
+            find.byKey(const ValueKey<String>('can_place_placeholder')),
+          ),
+          const Rect.fromLTWH(110, 0, 100, 100),
+        );
+
+        await allowedDrag.up();
+        await tester.pumpAndSettle();
+        expect(items, <String>['A', 'D', 'B', 'C']);
+      },
+    );
+
+    testWidgets(
+      'canPlace handles cross-grid partial blocks without losing source item and rejects fully-forbidden targets',
+      (WidgetTester tester) async {
+        List<String> itemsA = <String>['A0', 'A1'];
+        List<String> itemsB = <String>['B0', 'B1'];
+
+        await tester.pumpWidget(
+          _wrapApp(
+            StatefulBuilder(
+              builder: (BuildContext context, StateSetter setState) {
+                return SizedBox(
+                  width: 320,
+                  child: Column(
+                    children: <Widget>[
+                      ReorderableGridView<String>.count(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        shrinkWrap: true,
+                        items: itemsA,
+                        itemKeyBuilder: (String item) => ValueKey<String>(item),
+                        onItemsUpdated: (List<String> updated) {
+                          setState(() => itemsA = updated);
+                        },
+                        itemBuilder: (_, String item, _) => DraggableItem(
+                          ghostBuilder: (_, Widget child) => Container(
+                            key: ValueKey<String>('ghost_$item'),
+                            child: child,
+                          ),
+                          child: _tileBox(
+                            item,
+                            key: ValueKey<String>('tile_$item'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 30),
+                      ReorderableGridView<String>.count(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        shrinkWrap: true,
+                        items: itemsB,
+                        itemKeyBuilder: (String item) => ValueKey<String>(item),
+                        canPlace: <Key, ReorderableGridCanPlace>{
+                          const ValueKey<String>('A0'): (int idx) => idx != 0,
+                          const ValueKey<String>('A1'): (int _) => false,
+                        },
+                        dropPlaceholderBuilder: (_, _) => Container(
+                          key: const ValueKey<String>('b_placeholder'),
+                        ),
+                        onItemsUpdated: (List<String> updated) {
+                          setState(() => itemsB = updated);
+                        },
+                        itemBuilder: (_, String item, _) => DraggableItem(
+                          child: _tileBox(
+                            item,
+                            key: ValueKey<String>('tile_$item'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        // 1) Drag A1 (all indices forbidden in Grid B) -> rejected upfront
+        final TestGesture dragA1 = await tester.startGesture(
+          const Offset(160, 50),
+        );
+        await tester.pump();
+        await dragA1.moveTo(const Offset(50, 180));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('b_placeholder')),
+          findsNothing,
+        );
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey<String>('tile_B0'))),
+          const Offset(0, 130),
+        );
+
+        await dragA1.up();
+        await tester.pumpAndSettle();
+        expect(itemsA, <String>['A0', 'A1']);
+        expect(itemsB, <String>['B0', 'B1']);
+
+        // 2) Drag A0 onto forbidden slot 0 in Grid B and release -> blocked without deleting A0!
+        final TestGesture dragA0Forbidden = await tester.startGesture(
+          const Offset(50, 50),
+        );
+        await tester.pump();
+        await dragA0Forbidden.moveTo(const Offset(50, 180));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('b_placeholder')),
+          findsNothing,
+        );
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey<String>('tile_B0'))),
+          const Offset(0, 130),
+        );
+
+        await dragA0Forbidden.up();
+        await tester.pumpAndSettle();
+        expect(itemsA, <String>['A0', 'A1']);
+        expect(itemsB, <String>['B0', 'B1']);
+        expect(find.byKey(const ValueKey<String>('ghost_A0')), findsNothing);
+
+        // 3) Drag A0 into forbidden slot 0, then slide to allowed slot 1 and drop -> transfers!
+        final TestGesture dragA0MoveAllowed = await tester.startGesture(
+          const Offset(50, 50),
+        );
+        await tester.pump();
+        await dragA0MoveAllowed.moveTo(const Offset(50, 180));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('b_placeholder')),
+          findsNothing,
+        );
+
+        await dragA0MoveAllowed.moveTo(const Offset(160, 180));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('b_placeholder')),
+          findsOneWidget,
+        );
+
+        await dragA0MoveAllowed.up();
+        await tester.pumpAndSettle();
+        expect(itemsA, <String>['A1']);
+        expect(itemsB, <String>['B0', 'A0', 'B1']);
+      },
+    );
+
+    testWidgets(
+      'isLocked takes precedence over canPlace in both same-grid and cross-grid drops',
+      (WidgetTester tester) async {
+        List<String> itemsA = <String>['X'];
+        List<String> itemsB = <String>['P_LOCKED', 'B1', 'B2'];
+
+        await tester.pumpWidget(
+          _wrapApp(
+            StatefulBuilder(
+              builder: (BuildContext context, StateSetter setState) {
+                return SizedBox(
+                  width: 320,
+                  child: Column(
+                    children: <Widget>[
+                      ReorderableGridView<String>.count(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        shrinkWrap: true,
+                        items: itemsA,
+                        itemKeyBuilder: (String item) => ValueKey<String>(item),
+                        onItemsUpdated: (List<String> updated) {
+                          setState(() => itemsA = updated);
+                        },
+                        itemBuilder: (_, String item, _) => DraggableItem(
+                          child: _tileBox(
+                            item,
+                            key: ValueKey<String>('tile_$item'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 30),
+                      ReorderableGridView<String>.count(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        shrinkWrap: true,
+                        items: itemsB,
+                        itemKeyBuilder: (String item) => ValueKey<String>(item),
+                        // Even though canPlace returns true for index 0 and false for 1..3,
+                        // index 0 is locked (P_LOCKED), so X cannot be dropped at 0 and
+                        // P_LOCKED cannot be dragged even though canPlace allows all slots for it.
+                        canPlace: <Key, ReorderableGridCanPlace>{
+                          const ValueKey<String>('P_LOCKED'): (int _) => true,
+                          const ValueKey<String>('B2'): (int idx) => idx == 0,
+                          const ValueKey<String>('X'): (int idx) => idx == 0,
+                        },
+                        dropPlaceholderBuilder: (_, _) => Container(
+                          key: const ValueKey<String>('locked_placeholder'),
+                        ),
+                        onItemsUpdated: (List<String> updated) {
+                          setState(() => itemsB = updated);
+                        },
+                        itemBuilder: (_, String item, _) => DraggableItem(
+                          isLocked: item == 'P_LOCKED',
+                          child: _tileBox(
+                            item,
+                            key: ValueKey<String>('tile_$item'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        // 1) Locked item P_LOCKED still cannot be dragged despite canPlace returning true
+        final TestGesture dragLocked = await tester.startGesture(
+          const Offset(50, 180),
+        );
+        await tester.pump();
+        await dragLocked.moveTo(const Offset(160, 180));
+        await tester.pumpAndSettle();
+        await dragLocked.up();
+        await tester.pumpAndSettle();
+        expect(itemsB, <String>['P_LOCKED', 'B1', 'B2']);
+
+        // 2) Dragging B2 over locked slot 0 snaps to 1, where canPlace(1) is false -> no slot opens
+        final TestGesture dragB2 = await tester.startGesture(
+          const Offset(270, 180),
+        );
+        await tester.pump();
+        await dragB2.moveTo(const Offset(50, 180));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('locked_placeholder')),
+          findsNothing,
+        );
+        await dragB2.up();
+        await tester.pumpAndSettle();
+        expect(itemsB, <String>['P_LOCKED', 'B1', 'B2']);
+
+        // 3) Dragging external X (only canPlace(0) == true) onto Grid B -> rejected because 0 is locked!
+        final TestGesture dragX = await tester.startGesture(
+          const Offset(50, 50),
+        );
+        await tester.pump();
+        await dragX.moveTo(const Offset(50, 180));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey<String>('locked_placeholder')),
+          findsNothing,
+        );
+        await dragX.up();
+        await tester.pumpAndSettle();
+        expect(itemsA, <String>['X']);
+        expect(itemsB, <String>['P_LOCKED', 'B1', 'B2']);
+      },
+    );
   });
 }

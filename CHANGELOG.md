@@ -1,3 +1,10 @@
+## 0.0.3
+
+* Added `canPlace` (`Map<Key, ReorderableGridCanPlace>?`) to `ReorderableGridView` to control which target indices each dragged item (identified via `itemKeyBuilder`) may be dropped at.
+* Blocked opening drop slots and dropping items on forbidden indices without losing items during cross-grid drags (`GridDragData.wasRejectedOnDrop`), and rejected external drops upfront when all valid target indices are forbidden.
+* Preserved `DraggableItem.isLocked` precedence over `canPlace` so locked items cannot be dragged or displaced even when `canPlace` returns `true`.
+* Exported `ReorderableGridCanPlace` typedef and documented `canPlace` in `README.md`.
+
 ## 0.0.2
 
 * Added `isLocked` (`bool`, default `false`) on `DraggableItem` to prevent dragging locked items and keep them pinned in position while unlocked items flow around them during same-grid reorders and cross-grid drops.

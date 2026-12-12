@@ -6,6 +6,7 @@ export 'src/typedefs.dart'
         DraggableItemFeedbackBuilder,
         DraggableItemGhostBuilder,
         GridDragTrigger,
+        ReorderableGridCanPlace,
         ReorderableGridItemBuilder,
         ReorderableGridItemKeyBuilder,
         ReorderableGridPlaceholderBuilder,
