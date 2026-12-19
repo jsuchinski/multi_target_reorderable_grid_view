@@ -1,3 +1,9 @@
+## 0.0.4
+
+* Added `DragItemHoverState` (`canPlace`, `cannotPlaceAtPosition`, `noDropTarget`) to `DraggableItem.feedbackBuilder` and dynamically rerun `feedbackBuilder` during drags via `ValueListenableBuilder` so dragged feedback can reflect live drop eligibility.
+* Added typed `item` parameter to `ReorderableGridView.dropPlaceholderBuilder` (`ReorderableGridPlaceholderBuilder<T>`).
+* Updated `/example` app with a red cross overlay for `cannotPlaceAtPosition`, a grey overlay for `noDropTarget`, and an item-aware drop placeholder in the backlog grid.
+
 ## 0.0.3
 
 * Added `canPlace` (`Map<Key, ReorderableGridCanPlace>?`) to `ReorderableGridView` to control which target indices each dragged item (identified via `itemKeyBuilder`) may be dropped at.

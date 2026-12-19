@@ -241,15 +241,42 @@ class _ExampleAppState extends State<ExampleApp> {
             ),
           );
         },
-        dropPlaceholderBuilder: (BuildContext context, Size itemSize) {
-          return Container(
-            decoration: BoxDecoration(
-              color: const Color(0x143B82F6),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0x663B82F6), width: 1.5),
-            ),
-          );
-        },
+        dropPlaceholderBuilder:
+            (BuildContext context, Size itemSize, _BoardItem item) {
+              if (isBacklog) {
+                return Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: item.color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: item.color.withValues(alpha: 0.6),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Text(
+                    item.label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: item.color,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                );
+              }
+              return Container(
+                decoration: BoxDecoration(
+                  color: const Color(0x143B82F6),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0x663B82F6),
+                    width: 1.5,
+                  ),
+                ),
+              );
+            },
         itemBuilder: (BuildContext context, _BoardItem item, int index) {
           return DraggableItem(
             isLocked: item.isLocked,
@@ -300,24 +327,58 @@ class _ExampleAppState extends State<ExampleApp> {
                 ),
               ),
             ),
-            feedbackBuilder: (BuildContext context, Widget child) {
-              return Transform.scale(
-                scale: 1.07,
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: const <BoxShadow>[
-                      BoxShadow(
-                        color: Color(0x40000000),
-                        blurRadius: 14,
-                        offset: Offset(0, 6),
+            feedbackBuilder:
+                (
+                  BuildContext context,
+                  Widget child,
+                  DragItemHoverState hoverState,
+                ) {
+                  Widget content = child;
+                  if (hoverState == DragItemHoverState.cannotPlaceAtPosition) {
+                    content = Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        child,
+                        Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0x55EF4444),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const CustomPaint(painter: _RedCrossPainter()),
+                        ),
+                      ],
+                    );
+                  } else if (hoverState == DragItemHoverState.noDropTarget) {
+                    content = Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        child,
+                        Container(
+                          decoration: BoxDecoration(
+                            color: const Color(0x889CA3AF),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Transform.scale(
+                    scale: 1.07,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: const <BoxShadow>[
+                          BoxShadow(
+                            color: Color(0x40000000),
+                            blurRadius: 14,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: child,
-                ),
-              );
-            },
+                      child: content,
+                    ),
+                  );
+                },
             ghostBuilder: (BuildContext context, Widget child) {
               return Opacity(
                 opacity: 0.35,
@@ -338,4 +399,30 @@ class _ExampleAppState extends State<ExampleApp> {
       ),
     );
   }
+}
+
+class _RedCrossPainter extends CustomPainter {
+  const _RedCrossPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = const Color(0xFFDC2626)
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    const double inset = 14;
+    canvas.drawLine(
+      const Offset(inset, inset),
+      Offset(size.width - inset, size.height - inset),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width - inset, inset),
+      Offset(inset, size.height - inset),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

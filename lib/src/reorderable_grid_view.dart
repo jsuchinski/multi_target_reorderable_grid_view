@@ -379,7 +379,7 @@ class ReorderableGridView<T> extends StatefulWidget {
 
   /// Optional builder for a placeholder rendered inside the animated free drop
   /// space while an item hovers over this grid.
-  final ReorderableGridPlaceholderBuilder? dropPlaceholderBuilder;
+  final ReorderableGridPlaceholderBuilder<T>? dropPlaceholderBuilder;
 
   @override
   State<ReorderableGridView<T>> createState() => _ReorderableGridViewState<T>();
@@ -577,6 +577,12 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       final int? resolvedIndex = _isCanPlaceAllowed(lastData, updatedIndex)
           ? updatedIndex
           : null;
+      lastData.setHoverState(
+        gridId: _gridId,
+        state: resolvedIndex != null
+            ? DragItemHoverState.canPlace
+            : DragItemHoverState.cannotPlaceAtPosition,
+      );
       if (isSameGrid && _selfHoverIndex != resolvedIndex) {
         setState(() {
           _selfHoverIndex = resolvedIndex;
@@ -663,6 +669,12 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       final int? resolvedIndex = _isCanPlaceAllowed(data, targetIndex)
           ? targetIndex
           : null;
+      data.setHoverState(
+        gridId: _gridId,
+        state: resolvedIndex != null
+            ? DragItemHoverState.canPlace
+            : DragItemHoverState.cannotPlaceAtPosition,
+      );
       if (!_isHoveringSelf || _selfHoverIndex != resolvedIndex) {
         setState(() {
           _isHoveringSelf = true;
@@ -701,6 +713,12 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       }
     }
 
+    data.setHoverState(
+      gridId: _gridId,
+      state: canPlaceAtTarget
+          ? DragItemHoverState.canPlace
+          : DragItemHoverState.cannotPlaceAtPosition,
+    );
     setState(() {
       _externalHoverIndex = canPlaceAtTarget ? targetIndex : null;
       _activeExternalDragData = data;
@@ -725,6 +743,12 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       final int? resolvedIndex = _isCanPlaceAllowed(data, targetIndex)
           ? targetIndex
           : null;
+      data.setHoverState(
+        gridId: _gridId,
+        state: resolvedIndex != null
+            ? DragItemHoverState.canPlace
+            : DragItemHoverState.cannotPlaceAtPosition,
+      );
       if (!_isHoveringSelf || _selfHoverIndex != resolvedIndex) {
         setState(() {
           _isHoveringSelf = true;
@@ -753,6 +777,12 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     } else {
       resolvedIndex = targetIndex;
     }
+    data.setHoverState(
+      gridId: _gridId,
+      state: resolvedIndex != null
+          ? DragItemHoverState.canPlace
+          : DragItemHoverState.cannotPlaceAtPosition,
+    );
     if (_externalHoverIndex != resolvedIndex) {
       setState(() {
         _externalHoverIndex = resolvedIndex;
@@ -764,6 +794,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     _stopAutoScroll();
     _lastHoverGlobalOffset = null;
     _lastHoverDragData = null;
+    data?.clearHoverGrid(_gridId);
 
     if (data == null || identical(data.sourceGridId, _gridId)) {
       if (_isHoveringSelf || _selfHoverIndex != null) {
@@ -882,12 +913,19 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       return;
     }
     dragData.wasRejectedOnDrop = false;
+    final bool canPlaceAtStart = _isCanPlaceAllowed(dragData, index);
+    dragData.setHoverState(
+      gridId: _gridId,
+      state: canPlaceAtStart
+          ? DragItemHoverState.canPlace
+          : DragItemHoverState.cannotPlaceAtPosition,
+    );
     setState(() {
       _draggingSourceIndex = index;
       _draggingSourceItem = widget.items[index];
       _draggingSourceData = dragData;
       _isHoveringSelf = true;
-      _selfHoverIndex = _isCanPlaceAllowed(dragData, index) ? index : null;
+      _selfHoverIndex = canPlaceAtStart ? index : null;
       _acceptedBySelf = false;
     });
   }
@@ -1028,7 +1066,11 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                 final int? activeDropSlot = _isHoveringSelf
                     ? _selfHoverIndex
                     : _externalHoverIndex;
+                final Object? activeDropItem = _isHoveringSelf
+                    ? _draggingSourceItem
+                    : _activeExternalDragData?.item;
                 if (activeDropSlot != null &&
+                    activeDropItem is T &&
                     widget.dropPlaceholderBuilder != null) {
                   final Rect placeholderRect = metrics.slotRect(activeDropSlot);
                   stackChildren.add(
@@ -1046,6 +1088,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                         child: widget.dropPlaceholderBuilder!(
                           context,
                           metrics.cellSize,
+                          activeDropItem,
                         ),
                       ),
                     ),

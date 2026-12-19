@@ -150,7 +150,11 @@ class DraggableItem extends StatelessWidget {
 
   /// Default feedback appearance: slightly scaled-up, subtly translucent copy
   /// of [child].
-  static Widget defaultFeedbackBuilder(BuildContext context, Widget child) {
+  static Widget defaultFeedbackBuilder(
+    BuildContext context,
+    Widget child,
+    DragItemHoverState hoverState,
+  ) {
     return Transform.scale(
       scale: 1.05,
       child: Opacity(opacity: 0.92, child: child),
@@ -201,17 +205,43 @@ class DraggableItem extends StatelessWidget {
     final Widget feedbackChildSource = childBuilder != null
         ? childBuilder!(context)
         : mainChild;
-    final Widget rawFeedback = effectiveFeedbackBuilder(
-      context,
-      feedbackChildSource,
-    );
-    final Widget sizedFeedback = resolvedFeedbackSize != null
-        ? SizedBox.fromSize(size: resolvedFeedbackSize, child: rawFeedback)
-        : rawFeedback;
+    final Widget feedbackContent;
+    if (scope != null) {
+      feedbackContent = ValueListenableBuilder<DragItemHoverState>(
+        valueListenable: scope.dragData.hoverStateNotifier,
+        builder:
+            (
+              BuildContext context,
+              DragItemHoverState hoverState,
+              Widget? _,
+            ) {
+              final Widget rawFeedback = effectiveFeedbackBuilder(
+                context,
+                feedbackChildSource,
+                hoverState,
+              );
+              return resolvedFeedbackSize != null
+                  ? SizedBox.fromSize(
+                      size: resolvedFeedbackSize,
+                      child: rawFeedback,
+                    )
+                  : rawFeedback;
+            },
+      );
+    } else {
+      final Widget rawFeedback = effectiveFeedbackBuilder(
+        context,
+        feedbackChildSource,
+        DragItemHoverState.canPlace,
+      );
+      feedbackContent = resolvedFeedbackSize != null
+          ? SizedBox.fromSize(size: resolvedFeedbackSize, child: rawFeedback)
+          : rawFeedback;
+    }
 
     final Widget wrappedFeedback = DefaultTextStyle(
       style: DefaultTextStyle.of(context).style,
-      child: IconTheme(data: IconTheme.of(context), child: sizedFeedback),
+      child: IconTheme(data: IconTheme.of(context), child: feedbackContent),
     );
 
     final Widget ghostChildSource = childBuilder != null

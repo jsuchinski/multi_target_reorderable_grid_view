@@ -37,6 +37,35 @@ class GridDragData {
   /// blocks the drop at the final pointer slot (for example via `canPlace`),
   /// signaling the source grid not to remove the item.
   bool wasRejectedOnDrop = false;
+
+  /// Current hover state of the dragged item, listened to by the feedback
+  /// overlay so `feedbackBuilder` reruns live while dragging.
+  final ValueNotifier<DragItemHoverState> hoverStateNotifier =
+      ValueNotifier<DragItemHoverState>(DragItemHoverState.canPlace);
+
+  Object? _activeHoverGridId;
+
+  /// Updates the active hover grid and [hoverStateNotifier].
+  void setHoverState({
+    required Object gridId,
+    required DragItemHoverState state,
+  }) {
+    _activeHoverGridId = gridId;
+    if (hoverStateNotifier.value != state) {
+      hoverStateNotifier.value = state;
+    }
+  }
+
+  /// Clears [gridId] as the active hover grid and transitions to
+  /// [DragItemHoverState.noDropTarget] if no other grid has taken over.
+  void clearHoverGrid(Object gridId) {
+    if (identical(_activeHoverGridId, gridId)) {
+      _activeHoverGridId = null;
+      if (hoverStateNotifier.value != DragItemHoverState.noDropTarget) {
+        hoverStateNotifier.value = DragItemHoverState.noDropTarget;
+      }
+    }
+  }
 }
 
 /// Inherited slot context provided by [ReorderableGridView] to each
