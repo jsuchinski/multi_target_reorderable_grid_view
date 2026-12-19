@@ -1,3 +1,7 @@
+## 0.0.5
+
+* Added `alwaysCheckIfCanPlace` (`bool`, default `false`) to `ReorderableGridView` to prevent reorders and external drops from pushing existing items with `canPlace` restrictions into forbidden indices; restricted items that would be displaced to a forbidden slot remain at their current position while other items move around them.
+
 ## 0.0.4
 
 * Added `DragItemHoverState` (`canPlace`, `cannotPlaceAtPosition`, `noDropTarget`) to `DraggableItem.feedbackBuilder` and dynamically rerun `feedbackBuilder` during drags via `ValueListenableBuilder` so dragged feedback can reflect live drop eligibility.

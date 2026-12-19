@@ -37,6 +37,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.groupId,
     this.onWillAcceptItem,
     this.canPlace,
+    this.alwaysCheckIfCanPlace = false,
     this.canDrag = true,
     this.canAcceptExternal = true,
     this.shrinkWrap = false,
@@ -98,6 +99,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.groupId,
     this.onWillAcceptItem,
     this.canPlace,
+    this.alwaysCheckIfCanPlace = false,
     this.canDrag = true,
     this.canAcceptExternal = true,
     this.shrinkWrap = false,
@@ -149,6 +151,7 @@ class ReorderableGridView<T> extends StatefulWidget {
     this.groupId,
     this.onWillAcceptItem,
     this.canPlace,
+    this.alwaysCheckIfCanPlace = false,
     this.canDrag = true,
     this.canAcceptExternal = true,
     this.shrinkWrap = false,
@@ -319,6 +322,12 @@ class ReorderableGridView<T> extends StatefulWidget {
   /// items cannot be dragged or displaced, and no item can be placed onto a
   /// locked slot even if [canPlace] returns `true` for that index.
   final Map<Key, ReorderableGridCanPlace>? canPlace;
+
+  /// When `true`, items already in the grid that have a [canPlace] predicate
+  /// are checked before being displaced by a reorder or external drop. If a
+  /// restricted item would be pushed into a forbidden index, it is retained at
+  /// its current index and other items move around it.
+  final bool alwaysCheckIfCanPlace;
 
   /// Whether items in this grid can be dragged.
   final bool canDrag;
@@ -629,6 +638,57 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     return null;
   }
 
+  Set<int> _resolveEffectivePinnedIndices({
+    required Set<int> lockedIndices,
+    required int? draggingSourceIndex,
+    required int? hoverIndex,
+    required bool isHoveringSelf,
+    required int? externalHoverIndex,
+  }) {
+    if (!widget.alwaysCheckIfCanPlace ||
+        widget.canPlace == null ||
+        widget.itemKeyBuilder == null) {
+      return lockedIndices;
+    }
+
+    final Set<int> pinned = Set<int>.of(lockedIndices);
+    final int itemCount = widget.items.length;
+
+    while (true) {
+      final List<int?> visualIndices = GridLayoutMetrics.computeVisualIndices(
+        itemCount: itemCount,
+        draggingSourceIndex: draggingSourceIndex,
+        hoverIndex: hoverIndex,
+        isHoveringSelf: isHoveringSelf,
+        externalHoverIndex: externalHoverIndex,
+        lockedIndices: pinned,
+      );
+
+      bool addedAny = false;
+      for (int i = 0; i < itemCount; i++) {
+        if (i == draggingSourceIndex || pinned.contains(i)) {
+          continue;
+        }
+        final int? dest = visualIndices[i];
+        if (dest == null || dest == i) {
+          continue;
+        }
+        final ReorderableGridCanPlace? predicate =
+            widget.canPlace![widget.itemKeyBuilder!(widget.items[i])];
+        if (predicate != null && !predicate(dest)) {
+          pinned.add(i);
+          addedAny = true;
+        }
+      }
+
+      if (!addedAny) {
+        break;
+      }
+    }
+
+    return pinned;
+  }
+
   int _computeTargetIndex(
     Offset feedbackTopLeftGlobal,
     GridDragData data, {
@@ -845,12 +905,19 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
           targetIndex != sourceIndex &&
           !_latestLockedIndices.contains(sourceIndex) &&
           !_latestLockedIndices.contains(targetIndex)) {
+        final Set<int> effectivePinned = _resolveEffectivePinnedIndices(
+          lockedIndices: _latestLockedIndices,
+          draggingSourceIndex: sourceIndex,
+          hoverIndex: targetIndex,
+          isHoveringSelf: true,
+          externalHoverIndex: null,
+        );
         final List<T>? updatedItems = widget.onItemsUpdated != null
             ? ReorderableGridView.reorderPreservingLocks<T>(
                 widget.items,
                 sourceIndex,
                 targetIndex,
-                lockedIndices: _latestLockedIndices,
+                lockedIndices: effectivePinned,
               )
             : null;
         widget.onReorder?.call(sourceIndex, targetIndex);
@@ -893,12 +960,19 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     });
     if (data.item is T) {
       final T addedItem = data.item as T;
+      final Set<int> effectivePinned = _resolveEffectivePinnedIndices(
+        lockedIndices: _latestLockedIndices,
+        draggingSourceIndex: null,
+        hoverIndex: null,
+        isHoveringSelf: false,
+        externalHoverIndex: targetIndex,
+      );
       final List<T>? updatedItems = widget.onItemsUpdated != null
           ? ReorderableGridView.insertPreservingLocks<T>(
               widget.items,
               addedItem,
               targetIndex,
-              lockedIndices: _latestLockedIndices,
+              lockedIndices: effectivePinned,
             )
           : null;
       widget.onItemAdded?.call(addedItem, targetIndex);
@@ -1112,6 +1186,14 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                 };
                 _latestLockedIndices = lockedIndices;
 
+                final Set<int> effectivePinned = _resolveEffectivePinnedIndices(
+                  lockedIndices: lockedIndices,
+                  draggingSourceIndex: _draggingSourceIndex,
+                  hoverIndex: _selfHoverIndex,
+                  isHoveringSelf: _isHoveringSelf,
+                  externalHoverIndex: _externalHoverIndex,
+                );
+
                 final List<int?> visualIndices =
                     GridLayoutMetrics.computeVisualIndices(
                       itemCount: widget.items.length,
@@ -1119,7 +1201,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                       hoverIndex: _selfHoverIndex,
                       isHoveringSelf: _isHoveringSelf,
                       externalHoverIndex: _externalHoverIndex,
-                      lockedIndices: lockedIndices,
+                      lockedIndices: effectivePinned,
                     );
 
                 for (int i = 0; i < widget.items.length; i++) {

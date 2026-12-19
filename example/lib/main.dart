@@ -222,6 +222,7 @@ class _ExampleAppState extends State<ExampleApp> {
         items: items,
         itemKeyBuilder: (_BoardItem item) => ValueKey<String>(item.id),
         onItemsUpdated: onItemsUpdated,
+        alwaysCheckIfCanPlace: isBacklog,
         canPlace: isBacklog
             ? {
                 ValueKey<String>('6'): (index) {
