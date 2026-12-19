@@ -1,3 +1,7 @@
+## 0.0.7
+
+* Kept the item ghost visible in its original slot when hovering over a forbidden (`cannotPlaceAtPosition`) position within the same `ReorderableGridView`.
+
 ## 0.0.6
 
 * Animated dropped items from the dragged feedback position to their destination slot for both same-grid reorders (snapping to the drop position with `Duration.zero` before animating) and cross-grid drops.

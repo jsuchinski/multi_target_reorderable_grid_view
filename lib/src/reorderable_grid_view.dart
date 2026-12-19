@@ -1260,7 +1260,8 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                   final bool isItemLocked = lockedIndices.contains(i);
                   final bool isThisBeingDragged = _draggingSourceIndex == i;
                   final bool showGhostForThis =
-                      isThisBeingDragged && !_isHoveringSelf;
+                      isThisBeingDragged &&
+                      (!_isHoveringSelf || _selfHoverIndex == null);
 
                   final int? visualIndex = visualIndices[i];
 
