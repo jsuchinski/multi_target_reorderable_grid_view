@@ -1,3 +1,8 @@
+## 0.0.6
+
+* Animated dropped items from the dragged feedback position to their destination slot for both same-grid reorders (snapping to the drop position with `Duration.zero` before animating) and cross-grid drops.
+* Animated items returning from the feedback position back to their original slot when released over a forbidden position (`cannotPlaceAtPosition`) on the same or external grid, or when released with no drop target (`noDropTarget`).
+
 ## 0.0.5
 
 * Added `alwaysCheckIfCanPlace` (`bool`, default `false`) to `ReorderableGridView` to prevent reorders and external drops from pushing existing items with `canPlace` restrictions into forbidden indices; restricted items that would be displaced to a forbidden slot remain at their current position while other items move around them.

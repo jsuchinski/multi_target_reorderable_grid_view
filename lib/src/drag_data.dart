@@ -38,6 +38,10 @@ class GridDragData {
   /// signaling the source grid not to remove the item.
   bool wasRejectedOnDrop = false;
 
+  /// Global top-left offset of the feedback widget when a target grid rejects
+  /// a drop, allowing the source grid to animate the item back to its slot.
+  Offset? rejectedDropGlobalOffset;
+
   /// Current hover state of the dragged item, listened to by the feedback
   /// overlay so `feedbackBuilder` reruns live while dragging.
   final ValueNotifier<DragItemHoverState> hoverStateNotifier =

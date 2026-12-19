@@ -419,6 +419,8 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
   GridDragData? _lastHoverDragData;
   double _autoScrollVelocity = 0.0;
   Duration? _lastTickElapsed;
+  Key? _pendingDropKey;
+  Offset? _pendingDropStartOffset;
 
   ScrollController get _effectiveScrollController =>
       widget.controller ?? (_internalScrollController ??= ScrollController());
@@ -875,6 +877,42 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     }
   }
 
+  Key? _keyForItemValue(Object? item) {
+    if (item is! T) {
+      return null;
+    }
+    if (widget.itemKeyBuilder != null) {
+      return widget.itemKeyBuilder!(item);
+    }
+    return ValueKey<(T, int)>((item, 0));
+  }
+
+  void _scheduleDropAnimation(Object? item, Offset globalFeedbackOffset) {
+    final RenderBox? bodyBox =
+        _gridBodyKey.currentContext?.findRenderObject() as RenderBox?;
+    if (bodyBox == null || !bodyBox.hasSize) {
+      return;
+    }
+    final Key? key = _keyForItemValue(item);
+    if (key == null) {
+      return;
+    }
+    final Offset localStart = bodyBox.globalToLocal(globalFeedbackOffset);
+    _pendingDropKey = key;
+    _pendingDropStartOffset = localStart;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (_pendingDropKey == key) {
+        setState(() {
+          _pendingDropKey = null;
+          _pendingDropStartOffset = null;
+        });
+      }
+    });
+  }
+
   void _handleAcceptWithDetails(DragTargetDetails<GridDragData> details) {
     _stopAutoScroll();
     _lastHoverGlobalOffset = null;
@@ -891,6 +929,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
         isSameGrid: true,
       );
       final bool canPlaceAtTarget = _isCanPlaceAllowed(data, targetIndex);
+      _scheduleDropAnimation(data.item, details.offset);
       setState(() {
         _acceptedBySelf = true;
         _draggingSourceIndex = null;
@@ -940,6 +979,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
         _activeExternalDragData = null;
       });
       data.wasRejectedOnDrop = true;
+      data.rejectedDropGlobalOffset = details.offset;
       return;
     }
     if (widget.onWillAcceptItem != null &&
@@ -950,6 +990,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
           _activeExternalDragData = null;
         });
         data.wasRejectedOnDrop = true;
+        data.rejectedDropGlobalOffset = details.offset;
         return;
       }
       targetIndex = _externalHoverIndex!;
@@ -960,6 +1001,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     });
     if (data.item is T) {
       final T addedItem = data.item as T;
+      _scheduleDropAnimation(addedItem, details.offset);
       final Set<int> effectivePinned = _resolveEffectivePinnedIndices(
         lockedIndices: _latestLockedIndices,
         draggingSourceIndex: null,
@@ -987,6 +1029,7 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
       return;
     }
     dragData.wasRejectedOnDrop = false;
+    dragData.rejectedDropGlobalOffset = null;
     final bool canPlaceAtStart = _isCanPlaceAllowed(dragData, index);
     dragData.setHoverState(
       gridId: _gridId,
@@ -1011,6 +1054,9 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
 
   void _handleSlotDraggableCanceled(Velocity velocity, Offset offset) {
     _stopAutoScroll();
+    if (_draggingSourceItem != null) {
+      _scheduleDropAnimation(_draggingSourceItem, offset);
+    }
     setState(() {
       _acceptedBySelf = false;
       _draggingSourceIndex = null;
@@ -1030,8 +1076,13 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
     }
 
     final bool wasRejected = _draggingSourceData?.wasRejectedOnDrop ?? false;
+    final Offset? rejectedOffset =
+        _draggingSourceData?.rejectedDropGlobalOffset;
     final int? removedIndex = _draggingSourceIndex;
     final T? removedItem = _draggingSourceItem;
+    if (wasRejected && rejectedOffset != null && removedItem != null) {
+      _scheduleDropAnimation(removedItem, rejectedOffset);
+    }
     setState(() {
       _draggingSourceIndex = null;
       _draggingSourceItem = null;
@@ -1217,6 +1268,16 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                   // Draggable stays mounted and its ghost appears right in place
                   // when dragged outside).
                   final Rect slotRect = metrics.slotRect(visualIndex ?? i);
+                  final bool useDropStart =
+                      _pendingDropKey != null &&
+                      _pendingDropStartOffset != null &&
+                      itemKeys[i] == _pendingDropKey;
+                  final double itemLeft = useDropStart
+                      ? _pendingDropStartOffset!.dx
+                      : slotRect.left;
+                  final double itemTop = useDropStart
+                      ? _pendingDropStartOffset!.dy
+                      : slotRect.top;
 
                   final Widget builtItem = builtItems[i];
                   final Widget itemWidget = builtItem is DraggableItem
@@ -1239,10 +1300,12 @@ class _ReorderableGridViewState<T> extends State<ReorderableGridView<T>>
                   stackChildren.add(
                     AnimatedPositioned(
                       key: itemKeys[i],
-                      duration: widget.animationDuration,
+                      duration: useDropStart
+                          ? Duration.zero
+                          : widget.animationDuration,
                       curve: widget.animationCurve,
-                      left: slotRect.left,
-                      top: slotRect.top,
+                      left: itemLeft,
+                      top: itemTop,
                       width: slotRect.width,
                       height: slotRect.height,
                       child: DraggableGridSlotScope(
