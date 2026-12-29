@@ -1,3 +1,7 @@
+## 0.0.8
+
+* Updates for public release - repo cleanup and added license
+
 ## 0.0.7
 
 * Kept the item ghost visible in its original slot when hovering over a forbidden (`cannotPlaceAtPosition`) position within the same `ReorderableGridView`.
