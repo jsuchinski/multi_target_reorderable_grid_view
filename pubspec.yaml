@@ -1,6 +1,8 @@
 name: multi_target_reorderable_grid_view
 description: "A Flutter reorderable grid view built on Draggable and DragTarget with wrap-like animations, ghost placeholders, and cross-grid item transfers."
-version: 0.0.7
+repository: https://github.com/jsuchinski/multi_target_reorderable_grid_view
+issue_tracker: https://github.com/jsuchinski/multi_target_reorderable_grid_view/issues
+version: 0.0.8
 
 environment:
   sdk: ^3.14.0
